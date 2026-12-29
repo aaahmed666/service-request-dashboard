@@ -1,6 +1,6 @@
 import { NextRequest } from "next/server";
 import { createContainer, setContainerForTests, type Container } from "@/server/container";
-import { TEST_USERS } from "@/server/seed";
+import { TEST_USERS } from "@/server/constants";
 import type { Credentials, ListQuery, User } from "@/shared/contracts";
 
 const START = Date.parse("2027-01-04T09:00:00.000Z");

@@ -1,6 +1,6 @@
 import AxeBuilder from "@axe-core/playwright";
 import { expect, test } from "@playwright/test";
-import { SESSION_COOKIE } from "../src/shared/session-cookie-name";
+import { SESSION_COOKIE } from "../src/shared/constants";
 import { connection, rows, signIn, statusOf } from "./helpers";
 
 // Each test that cancels uses its own pending request, because all tests share one server.
@@ -104,6 +104,29 @@ test("the list filters, sorts and pages, and the view survives a reload", async 
   expect(await rows(page).allInnerTexts()).toEqual(before);
 });
 
+test("the search box keeps the focus and the text when the list catches up", async ({ page }) => {
+  await signIn(page, "viewer");
+  const box = page.getByLabel("Search requests");
+  await box.pressSequentially("REQ-10");
+  await expect(page).toHaveURL(/search=REQ-10$/);
+  await page.keyboard.type("42");
+  await expect(box).toHaveValue("REQ-1042");
+  await expect(rows(page)).toHaveCount(1);
+  await page.getByRole("button", { name: "Clear search" }).click();
+  await expect(page).not.toHaveURL(/search/);
+  await expect(box).toBeFocused();
+});
+
+test("a phone shows the status of each request without scrolling sideways", async ({ page }) => {
+  await page.setViewportSize({ width: 360, height: 800 });
+  await signIn(page, "viewer");
+  const list = page.getByRole("region", { name: "Request list" });
+  await expect(rows(page).first()).toBeVisible();
+  expect(await list.evaluate((node) => node.scrollWidth - node.clientWidth)).toBe(0);
+  await page.getByRole("combobox", { name: "Sort by" }).selectOption({ label: "Created, oldest first" });
+  await expect(page).toHaveURL(/order=asc/);
+});
+
 test("the CSV export contains every match, not only the page on screen", async ({ page }) => {
   await signIn(page, "viewer");
   await page.getByRole("combobox", { name: "Status" }).selectOption("completed");
@@ -112,6 +135,20 @@ test("the CSV export contains every match, not only the page on screen", async (
   const total = Number(await page.getByTestId("count-completed").innerText());
   const { readFile } = await import("node:fs/promises");
   expect((await readFile(await download.path(), "utf8")).split("\r\n")).toHaveLength(total + 1);
+});
+
+test("the slash key opens the search, and choosing a provider marks it", async ({ page }) => {
+  await signIn(page, "viewer");
+  await expect(rows(page).first()).toBeVisible();
+  await page.keyboard.press("/");
+  await expect(page.getByLabel("Search requests")).toBeFocused();
+  await expect(page.getByLabel("Search requests")).toHaveValue("");
+
+  const provider = page.getByRole("button", { name: /^Swift Couriers/ });
+  await provider.click();
+  await expect(provider).toHaveAttribute("aria-pressed", "true");
+  await provider.click();
+  await expect(provider).toHaveAttribute("aria-pressed", "false");
 });
 
 test("providers move on their own, and a silent one is marked stale", async ({ page }) => {
@@ -148,15 +185,50 @@ test("every position stays readable when the map cannot load", async ({ page }) 
   await expect(page.getByRole("list", { name: "Provider list" }).getByRole("listitem")).toHaveCount(8);
 });
 
+test("a request opened from the list appears before the API answers", async ({ page }) => {
+  await signIn(page, "admin");
+  let release = () => {};
+  const held = new Promise<void>((resolve) => { release = resolve; });
+  await page.route("**/api/requests/REQ-1036", async (route) => {
+    await held;
+    await route.continue();
+  });
+  await page.getByRole("link", { name: "REQ-1036" }).click();
+  await expect(statusOf(page)).toHaveText("Pending");
+  release();
+});
+
+test("the app can be installed, explains a lost connection, and stores no request data", async ({ page, context }) => {
+  await signIn(page, "viewer");
+  const manifest = await (await page.request.get("/manifest.webmanifest")).json();
+  expect(manifest).toMatchObject({ display: "standalone", start_url: "/" });
+  for (const { src } of manifest.icons) expect((await page.request.get(src)).status()).toBe(200);
+
+  await page.waitForFunction(() => navigator.serviceWorker.controller !== null);
+  await expect(rows(page).first()).toBeVisible();
+  const stored = await page.evaluate(async () =>
+    (await Promise.all((await caches.keys()).map(async (name) => (await (await caches.open(name)).keys()).map((r) => new URL(r.url).pathname)))).flat());
+  expect(stored).toEqual(["/offline.html"]);
+
+  await context.setOffline(true);
+  await page.reload();
+  await expect(page.getByRole("heading", { name: "No connection" })).toBeVisible();
+  await context.setOffline(false);
+  await page.getByRole("link", { name: "Try again" }).click();
+  await expect(page.getByRole("heading", { name: "Dashboard" })).toBeVisible();
+});
+
 test("an unknown request is explained", async ({ page }) => {
   await signIn(page, "viewer");
   await page.goto("/requests/REQ-9999");
   await expect(page.getByText("There is no request REQ-9999")).toBeVisible();
 });
 
-for (const width of [360, 1280]) {
+for (const width of [360, 768, 1280]) {
   test(`pages are accessible and fit a ${width} px screen`, async ({ page }) => {
     await page.setViewportSize({ width, height: 800 });
+    // Without motion, so the scan never measures a dialog that is still fading in.
+    await page.emulateMedia({ reducedMotion: "reduce" });
     const check = async () => {
       expect((await new AxeBuilder({ page }).analyze()).violations.map((v) => [v.id, v.nodes.map((n) => n.html)])).toEqual([]);
       expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);

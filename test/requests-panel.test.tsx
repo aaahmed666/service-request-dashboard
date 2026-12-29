@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { cleanup, render, screen } from "@testing-library/react";
+import { cleanup, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { AppProviders } from "@/components/app-providers";
@@ -55,4 +55,48 @@ it("explains an empty result and offers to clear the filters", async () => {
   show();
   await userEvent.click(await screen.findByRole("button", { name: "Clear filters" }));
   expect(navigation.replace).toHaveBeenCalledWith("/", { scroll: false });
+});
+
+it("searches once when typing pauses", async () => {
+  fetchMock.mockImplementation(async () => Response.json(page));
+  show();
+  const box = await screen.findByRole("searchbox", { name: "Search requests" });
+  await userEvent.type(box, "mona");
+  expect(navigation.replace).not.toHaveBeenCalled();
+  await waitFor(() => expect(navigation.replace).toHaveBeenCalled());
+  expect(navigation.replace.mock.calls).toEqual([["/?search=mona", { scroll: false }]]);
+});
+
+it("filters by status, sorts by a column and by the small-screen list, and clears the search", async () => {
+  navigation.search = "search=mona&page=2";
+  fetchMock.mockImplementation(async () => Response.json(page));
+  show();
+  const lastUrl = () => navigation.replace.mock.lastCall?.[0];
+  await userEvent.selectOptions(await screen.findByRole("combobox", { name: "Status" }), "accepted");
+  expect(lastUrl()).toBe("/?search=mona&status=accepted");
+  await userEvent.selectOptions(screen.getByRole("combobox", { name: "Sort by" }), "customer asc");
+  expect(lastUrl()).toBe("/?search=mona&sort=customer&order=asc");
+  await userEvent.click(await screen.findByRole("button", { name: "Customer" }));
+  expect(lastUrl()).toContain("sort=customer");
+  await userEvent.click(screen.getByRole("button", { name: "Clear search" }));
+  expect(lastUrl()).toBe("/");
+  expect(document.activeElement).toBe(screen.getByRole("searchbox"));
+});
+
+it("the slash key goes to the search box", async () => {
+  fetchMock.mockImplementation(async () => Response.json(page));
+  show();
+  await userEvent.keyboard("/");
+  const box = screen.getByRole<HTMLInputElement>("searchbox");
+  expect(document.activeElement).toBe(box);
+  expect(box.value).toBe("");
+});
+
+it("the search box follows a change that came from outside", async () => {
+  navigation.search = "search=mona";
+  fetchMock.mockImplementation(async () => Response.json(page));
+  const view = show();
+  navigation.search = "";
+  view.rerender(<AppProviders><RequestsPanel>{null}</RequestsPanel></AppProviders>);
+  expect(screen.getByRole<HTMLInputElement>("searchbox").value).toBe("");
 });

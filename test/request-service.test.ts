@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it } from "vitest";
 import type { Container } from "@/server/container";
 import { toCsv } from "@/server/services/csv";
-import { REQUEST_STATUSES } from "@/shared/contracts";
+import { REQUEST_STATUSES } from "@/shared/constants";
 import { firstWith, query, startServer, userFor } from "./helpers";
 
 let container: Container;
