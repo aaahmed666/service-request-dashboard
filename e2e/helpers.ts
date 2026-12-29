@@ -3,6 +3,8 @@ import { TEST_USERS } from "../src/server/seed";
 import type { User } from "../src/shared/contracts";
 
 export async function signIn(page: Page, role: User["role"]) {
+  // No map tiles: the tests need no internet, and drawing maps without a GPU is slow.
+  await page.context().route("https://tiles.openfreemap.org/**", (route) => route.abort());
   const { email, password } = TEST_USERS.find((user) => user.role === role)!;
   await page.goto("/login");
   await page.getByLabel("Email").fill(email);

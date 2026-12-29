@@ -1,5 +1,6 @@
 import AxeBuilder from "@axe-core/playwright";
 import { expect, test } from "@playwright/test";
+import { SESSION_COOKIE } from "../src/shared/session-cookie-name";
 import { connection, rows, signIn, statusOf } from "./helpers";
 
 // Each test that cancels uses its own pending request, because all tests share one server.
@@ -17,14 +18,17 @@ test("an admin signs in, opens a request and cancels it", async ({ page }) => {
 
   // Hold the answer back to see that a second click is impossible.
   let calls = 0;
+  let release = () => {};
+  const held = new Promise<void>((resolve) => { release = resolve; });
   await page.route("**/cancel", async (route) => {
     calls += 1;
-    await new Promise((resolve) => setTimeout(resolve, 500));
+    await held;
     await route.continue();
   });
   await page.getByRole("button", { name: "Cancel request" }).click();
   await page.getByRole("button", { name: "Yes, cancel it" }).click();
   await expect(page.getByRole("button", { name: "Cancelling…" })).toBeDisabled();
+  release();
   await expect(statusOf(page)).toHaveText("Cancelled");
   await expect(page.getByText("Request cancelled.")).toBeVisible();
   await expect(page.getByRole("button", { name: "Cancel request" })).toHaveCount(0);
@@ -120,9 +124,11 @@ test("providers move on their own, and a silent one is marked stale", async ({ p
 
 test("an expired session returns to sign-in with a reason, and pages need a session", async ({ page, context }) => {
   await signIn(page, "admin");
-  await context.clearCookies();
-  await page.getByRole("combobox", { name: "Status" }).selectOption("pending");
+  // The browser still has a cookie, but the server no longer knows it.
+  await context.addCookies([{ name: SESSION_COOKIE, value: "expired", url: page.url() }]);
+  await page.reload();
   await expect(page.getByText("Your session ended.")).toBeVisible();
+  await context.clearCookies();
   await page.goto("/requests/REQ-1001");
   await expect(page).toHaveURL(/\/login$/);
 });
@@ -134,6 +140,12 @@ test("signing out ends the session on the server", async ({ page, context }) => 
   await expect(page.getByRole("heading", { name: "Sign in" })).toBeVisible();
   await context.addCookies(cookies);
   expect((await page.request.get("/api/auth/me")).status()).toBe(401);
+});
+
+test("every position stays readable when the map cannot load", async ({ page }) => {
+  await signIn(page, "viewer");
+  await expect(page.getByText("The map could not load.")).toBeVisible();
+  await expect(page.getByRole("list", { name: "Provider list" }).getByRole("listitem")).toHaveCount(8);
 });
 
 test("an unknown request is explained", async ({ page }) => {

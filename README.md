@@ -42,7 +42,7 @@ npm run check                     # lint, types, tests, build and browser tests
 | Duplicate and outdated events | `test/live-updates.test.ts` |
 | Sign in, view a request, cancel it | `e2e/dashboard.spec.ts` |
 
-The browser tests also cover a change missed while disconnected, session expiry, sign-out, an axe accessibility scan, and page width at 360 and 1280 px.
+The browser tests also cover a change missed while disconnected, session expiry, sign-out, a map that cannot load, an axe accessibility scan, and page width at 360 and 1280 px.
 
 ## Architecture
 
