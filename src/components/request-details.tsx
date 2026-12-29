@@ -1,24 +1,32 @@
 "use client";
 
-import Link from "next/link";
 import { useMemo } from "react";
 import { useProviders } from "@/hooks/use-providers";
 import { useRequest } from "@/hooks/use-requests";
-import { ApiError } from "@/lib/api";
-import { formatAge, formatCoordinates, formatDateTime, PROVIDER_STATUS, REQUEST_STATUS } from "@/lib/format";
+import { isRefusal } from "@/lib/api";
+import { DESTINATION_COLOR, NOT_ASSIGNED, PICKUP_COLOR, REQUEST_STATUS } from "@/lib/constants";
+import { distanceKm, formatCoordinates, formatDateTime, formatPositionAge } from "@/lib/format";
+import { providerPoint, type MapPoint } from "@/lib/map-point";
+import { ROUTES } from "@/shared/constants";
 import type { ServiceRequest } from "@/shared/contracts";
 import { CancelRequest } from "./cancel-request";
-import { MapView, type MapPoint } from "./map-view";
-import { ErrorState, LoadingState } from "./states";
-import { cardClass, StatusLabel } from "./ui";
+import { Contained } from "./crash";
+import { LazyMap } from "./lazy-map";
+import { RequestProgress } from "./request-progress";
+import { Card } from "./ui/card";
+import { Detail, DetailList, RouteStop } from "./ui/detail-list";
+import { BackIcon } from "./ui/icons";
+import { ErrorState, LoadingState } from "./ui/states";
+import { StatusBadge } from "./ui/status";
+import { Hint, PageTitle, SectionTitle, TextLink } from "./ui/text";
 
 export function RequestDetails({ id }: { id: string }) {
   const { data: request, error, refetch } = useRequest(id);
-  const missing = error instanceof ApiError && error.status === 404;
+  const missing = isRefusal(error, "not_found");
 
   return (
     <>
-      <Link href="/" className="text-sm text-accent underline-offset-2 hover:underline">Back to dashboard</Link>
+      <TextLink href={ROUTES.home} className="-my-2 inline-flex min-h-10 items-center gap-1 text-sm"><BackIcon /> Back to dashboard</TextLink>
       {request ? (
         <Details request={request} />
       ) : missing ? (
@@ -40,49 +48,52 @@ function Details({ request }: { request: ServiceRequest }) {
 
   const points = useMemo((): MapPoint[] => {
     const route: MapPoint[] = [
-      { id: "pickup", label: "Pickup", color: "#a15c07", location: request.pickup },
-      { id: "destination", label: "Destination", color: "#14213a", location: request.destination },
+      { id: "pickup", label: "Pickup", color: PICKUP_COLOR, location: request.pickup },
+      { id: "destination", label: "Destination", color: DESTINATION_COLOR, location: request.destination },
     ];
-    if (!tracked) return route;
-    const { id, name, location, status, stale } = tracked;
-    return [...route, { id, label: name, color: PROVIDER_STATUS[status].color, location, faded: stale }];
+    return tracked ? [...route, providerPoint(tracked)] : route;
   }, [request.pickup, request.destination, tracked]);
+
+  const line = useMemo(() => [request.pickup, request.destination], [request.pickup, request.destination]);
 
   return (
     <>
       <div className="flex flex-wrap items-center justify-between gap-4">
-        <h1 className="text-2xl font-semibold">{request.id}</h1>
+        <PageTitle className="tabular-nums">{request.id}</PageTitle>
         <CancelRequest request={request} />
       </div>
-      <div className={`${cardClass} grid lg:grid-cols-2`}>
-        <dl className="divide-y divide-line text-sm">
-          <Row label="Status"><StatusLabel {...REQUEST_STATUS[request.status]} /></Row>
-          <Row label="Customer">{request.customer}</Row>
-          <Row label="Provider">{request.provider?.name ?? "Not assigned"}</Row>
-          {tracked && (
-            <Row label="Provider location">
-              {formatCoordinates(tracked.location)}
-              <span className="block text-muted">{tracked.stale ? "Stale, " : ""}{formatAge(tracked.ageMs)}</span>
-            </Row>
-          )}
-          <Row label="Pickup">{formatCoordinates(request.pickup)}</Row>
-          <Row label="Destination">{formatCoordinates(request.destination)}</Row>
-          <Row label="Created">{formatDateTime(request.createdAt)}</Row>
-          <Row label="Last update">{formatDateTime(request.updatedAt)}</Row>
-        </dl>
-        <div className="h-72 border-t border-line lg:h-auto lg:min-h-96 lg:border-t-0 lg:border-l">
-          <MapView points={points} label="Map of pickup and destination" />
+      <Contained title="The progress did not show"><RequestProgress request={request} /></Contained>
+      <Card className="grid overflow-hidden lg:grid-cols-[22rem_1fr]">
+        <div className="h-80 md:h-96 lg:order-2 lg:h-auto lg:min-h-[32rem]">
+          <LazyMap points={points} line={line} label="Map of pickup and destination" />
         </div>
-      </div>
+        <div className="divide-y divide-line border-line max-lg:border-t md:max-lg:grid md:max-lg:grid-cols-2 md:max-lg:divide-x md:max-lg:divide-y-0 lg:border-r">
+          <section aria-labelledby="route-heading" className="p-5">
+            <SectionTitle id="route-heading">Route</SectionTitle>
+            <DetailList>
+              <RouteStop label="Pickup" color={PICKUP_COLOR}>{formatCoordinates(request.pickup)}</RouteStop>
+              <RouteStop label="Destination" color={DESTINATION_COLOR} last>{formatCoordinates(request.destination)}</RouteStop>
+            </DetailList>
+            <Hint className="mt-4">{distanceKm(request.pickup, request.destination).toFixed(1)} km in a straight line</Hint>
+          </section>
+          <section aria-labelledby="details-heading" className="p-5">
+            <SectionTitle id="details-heading">Details</SectionTitle>
+            <DetailList className="space-y-4">
+              <Detail label="Status"><StatusBadge {...REQUEST_STATUS[request.status]} /></Detail>
+              <Detail label="Customer">{request.customer}</Detail>
+              <Detail label="Provider">{request.provider?.name ?? <span className="font-normal text-muted">{NOT_ASSIGNED}</span>}</Detail>
+              {tracked && (
+                <Detail label="Provider location">
+                  {formatCoordinates(tracked.location)}
+                  <span className="block font-normal text-muted">{formatPositionAge(tracked.ageMs)}</span>
+                </Detail>
+              )}
+              <Detail label="Created">{formatDateTime(request.createdAt)}</Detail>
+              <Detail label="Last update">{formatDateTime(request.updatedAt)}</Detail>
+            </DetailList>
+          </section>
+        </div>
+      </Card>
     </>
-  );
-}
-
-function Row({ label, children }: { label: string; children: React.ReactNode }) {
-  return (
-    <div className="grid grid-cols-[9rem_1fr] gap-3 px-4 py-3">
-      <dt className="text-muted">{label}</dt>
-      <dd className="tabular-nums">{children}</dd>
-    </div>
   );
 }

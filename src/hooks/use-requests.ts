@@ -1,7 +1,7 @@
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useLedger } from "@/components/app-providers";
-import { api, ApiError } from "@/lib/api";
-import { showRequest } from "@/lib/cache";
+import { api, isRefusal } from "@/lib/api";
+import { findInLists, showRequest } from "@/lib/cache";
 import { keys } from "@/lib/query-keys";
 import type { ListQuery } from "@/shared/contracts";
 
@@ -19,7 +19,13 @@ export function useRequests(query: ListQuery) {
 
 export function useRequest(id: string) {
   const ledger = useLedger();
-  return useQuery({ queryKey: keys.request(id), queryFn: async () => ledger.reconcile(await api.request(id)) });
+  const client = useQueryClient();
+  return useQuery({
+    queryKey: keys.request(id),
+    queryFn: async () => ledger.reconcile(await api.request(id)),
+    // Opened from the list, a request appears at once with what the list knows, while the API answers.
+    placeholderData: () => findInLists(client, id),
+  });
 }
 
 export function useCancelRequest(id: string) {
@@ -33,7 +39,7 @@ export function useCancelRequest(id: string) {
     },
     onError: (error) => {
       // Someone else changed it first, so what is on screen is out of date.
-      if (error instanceof ApiError && error.status === 409) void client.invalidateQueries({ queryKey: keys.request(id) });
+      if (isRefusal(error, "wrong_status")) void client.invalidateQueries({ queryKey: keys.request(id) });
     },
   });
 }

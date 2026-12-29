@@ -1,13 +1,12 @@
 import { timingSafeEqual } from "node:crypto";
 import { NextResponse, type NextRequest } from "next/server";
 import type { z } from "zod";
-import { ERROR_STATUS, type ErrorCode } from "@/shared/contracts";
-import { SESSION_COOKIE } from "@/shared/session-cookie-name";
+import { CSRF_HEADER, ERROR_STATUS, SESSION_COOKIE } from "@/shared/constants";
+import type { ErrorCode } from "@/shared/contracts";
+import { MAX_BODY_BYTES } from "../constants";
 import { getContainer, type Container } from "../container";
 import { DomainError } from "../errors";
 import type { Session } from "../repositories/session-repository";
-
-const MAX_BODY_BYTES = 10_000;
 
 interface Context<P> {
   request: NextRequest;
@@ -71,7 +70,7 @@ function assertSameOrigin(request: NextRequest, { log }: Container): void {
 }
 
 function assertCsrfToken(request: NextRequest, session: Session, { log }: Container): void {
-  const sent = Buffer.from(request.headers.get("x-csrf-token") ?? "");
+  const sent = Buffer.from(request.headers.get(CSRF_HEADER) ?? "");
   const expected = Buffer.from(session.csrfToken);
   if (sent.length === expected.length && timingSafeEqual(sent, expected)) return;
   log("csrf_rejected", { reason: "token", email: session.user.email });

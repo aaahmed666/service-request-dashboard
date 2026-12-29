@@ -1,8 +1,9 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useRouter } from "next/navigation";
-import { api, ApiError } from "@/lib/api";
+import { api, isRefusal } from "@/lib/api";
 import { keys } from "@/lib/query-keys";
 import { useLedger } from "@/components/app-providers";
+import { ROUTES } from "@/shared/constants";
 
 export const useSession = () => useQuery({ queryKey: keys.session, queryFn: api.me, staleTime: Infinity });
 
@@ -16,7 +17,7 @@ export function useLogin() {
       client.clear();
       ledger.clear();
       client.setQueryData(keys.session, session);
-      router.replace("/");
+      router.replace(ROUTES.home);
     },
   });
 }
@@ -29,9 +30,9 @@ export function useLogout() {
         await api.logout();
       } catch (error) {
         // An expired session is already signed out. Any other failure must be shown.
-        if (!(error instanceof ApiError && error.status === 401)) throw error;
+        if (!isRefusal(error, "unauthenticated")) throw error;
       }
     },
-    onSuccess: () => router.replace("/login"),
+    onSuccess: () => router.replace(ROUTES.login),
   });
 }

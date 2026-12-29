@@ -1,5 +1,5 @@
 import { NextResponse, type NextRequest } from "next/server";
-import { SESSION_COOKIE } from "@/shared/session-cookie-name";
+import { ROUTES, SESSION_COOKIE } from "@/shared/constants";
 
 /**
  * Sends visitors without a session cookie to sign in before the page loads.
@@ -7,7 +7,8 @@ import { SESSION_COOKIE } from "@/shared/session-cookie-name";
  */
 export function proxy(request: NextRequest) {
   if (request.cookies.has(SESSION_COOKIE)) return NextResponse.next();
-  return NextResponse.redirect(new URL("/login", request.url));
+  return NextResponse.redirect(new URL(ROUTES.login, request.url));
 }
 
+// Next.js reads this while building and accepts only literal values here, so it cannot use ROUTES.
 export const config = { matcher: ["/", "/requests/:path*"] };

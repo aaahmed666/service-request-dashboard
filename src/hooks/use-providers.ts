@@ -4,6 +4,7 @@ import { useLedger } from "@/components/app-providers";
 import { api } from "@/lib/api";
 import { isStale } from "@/lib/format";
 import { keys } from "@/lib/query-keys";
+import { SECOND_MS } from "@/shared/constants";
 import type { Provider } from "@/shared/contracts";
 
 export interface ProviderView extends Provider {
@@ -16,7 +17,7 @@ export function useProviders() {
   const ledger = useLedger();
   const [now, setNow] = useState(() => Date.now());
   useEffect(() => {
-    const timer = setInterval(() => setNow(Date.now()), 1000);
+    const timer = setInterval(() => setNow(Date.now()), SECOND_MS);
     return () => clearInterval(timer);
   }, []);
 

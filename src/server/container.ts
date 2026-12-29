@@ -1,21 +1,20 @@
 import type { Provider, ServiceRequest } from "@/shared/contracts";
 import { readConfig, type Config } from "./config";
+import { SEED, TEST_USERS } from "./constants";
 import { createRandom } from "./random";
 import { EntityRepository } from "./repositories/entity-repository";
 import { SessionRepository } from "./repositories/session-repository";
 import { UserRepository } from "./repositories/user-repository";
 import { consoleSecurityLog, type SecurityLog } from "./security-log";
-import { seedProviders, seedRequests, TEST_USERS } from "./seed";
+import { seedProviders, seedRequests } from "./seed";
 import { AuthService } from "./services/auth-service";
 import { EventBus } from "./services/event-bus";
 import { ProviderService } from "./services/provider-service";
 import { RequestService } from "./services/request-service";
 import { Simulator } from "./simulator";
 
-const SEED = 2027;
-
 export async function createContainer(config: Config, log: SecurityLog = consoleSecurityLog, now: () => number = Date.now) {
-  const random = createRandom(SEED);
+  const random = createRandom(SEED.random);
   const providerRows = seedProviders(random, now());
   const requestRows = seedRequests(random, providerRows, now());
 

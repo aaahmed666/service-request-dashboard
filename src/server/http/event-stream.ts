@@ -1,6 +1,5 @@
+import { HEARTBEAT_MS, STREAM_EVENT } from "@/shared/constants";
 import type { LiveEvent } from "@/shared/contracts";
-
-const HEARTBEAT_MS = 10_000;
 
 interface Options {
   signal: AbortSignal;
@@ -18,10 +17,10 @@ export function eventStream({ signal, subscribe, isAllowed }: Options): Response
     start(controller) {
       const send = (name: string, data: unknown) =>
         controller.enqueue(encoder.encode(`event: ${name}\ndata: ${JSON.stringify(data)}\n\n`));
-      const unsubscribe = subscribe((event) => send("change", event));
+      const unsubscribe = subscribe((event) => send(STREAM_EVENT.change, event));
       const heartbeat = setInterval(() => {
-        if (isAllowed()) return send("heartbeat", {});
-        send("session-ended", {});
+        if (isAllowed()) return send(STREAM_EVENT.heartbeat, {});
+        send(STREAM_EVENT.sessionEnded, {});
         stop();
         controller.close();
       }, HEARTBEAT_MS);
@@ -30,7 +29,7 @@ export function eventStream({ signal, subscribe, isAllowed }: Options): Response
         unsubscribe();
       };
       signal.addEventListener("abort", stop, { once: true });
-      send("ready", {});
+      send(STREAM_EVENT.ready, {});
     },
     cancel: () => stop(),
   });

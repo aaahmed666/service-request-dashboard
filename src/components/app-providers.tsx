@@ -3,8 +3,10 @@
 import { MutationCache, QueryCache, QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { useRouter } from "next/navigation";
 import { createContext, useCallback, useContext, useState } from "react";
-import { ApiError } from "@/lib/api";
+import { ApiError, isRefusal } from "@/lib/api";
+import { QUERY_FRESH_MS } from "@/lib/constants";
 import { EntityLedger } from "@/lib/entity-ledger";
+import { ROUTES } from "@/shared/constants";
 
 interface AppContextValue {
   ledger: EntityLedger;
@@ -27,17 +29,17 @@ const shouldRetry = (count: number, error: Error) =>
 export function AppProviders({ children }: { children: React.ReactNode }) {
   const router = useRouter();
   const [ledger] = useState(() => new EntityLedger());
-  const onSessionEnded = useCallback(() => router.replace("/login?expired=1"), [router]);
+  const onSessionEnded = useCallback(() => router.replace(ROUTES.sessionEnded), [router]);
 
   const [client] = useState(() => {
     // Wrong credentials are also a 401, so the code decides.
     const onError = (error: Error) => {
-      if (error instanceof ApiError && error.code === "unauthenticated") onSessionEnded();
+      if (isRefusal(error, "unauthenticated")) onSessionEnded();
     };
     return new QueryClient({
       queryCache: new QueryCache({ onError }),
       mutationCache: new MutationCache({ onError }),
-      defaultOptions: { queries: { retry: shouldRetry, staleTime: 30_000 } },
+      defaultOptions: { queries: { retry: shouldRetry, staleTime: QUERY_FRESH_MS } },
     });
   });
 

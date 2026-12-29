@@ -1,15 +1,17 @@
 import { z } from "zod";
+import {
+  ERROR_STATUS, MAX_CREDENTIAL_LENGTH, MAX_PAGE, MAX_PAGE_SIZE, MAX_SEARCH_LENGTH, PAGE_SIZES, PROVIDER_STATUSES, REQUEST_STATUSES,
+  ROLES, SORT_FIELDS, SORT_ORDERS,
+} from "./constants";
+
+// Zod otherwise tries to build functions from text, which our Content Security Policy rightly blocks.
+z.config({ jitless: true });
 
 /** The API contract. Route handlers and the client both use these schemas. */
 
-export const REQUEST_STATUSES = ["pending", "accepted", "completed", "cancelled"] as const;
-export const PROVIDER_STATUSES = ["available", "busy", "offline"] as const;
-export const SORT_FIELDS = ["id", "customer", "provider", "status", "createdAt", "updatedAt"] as const;
-export const PAGE_SIZES = [10, 25, 50] as const;
-
 export const requestStatusSchema = z.enum(REQUEST_STATUSES);
 export const providerStatusSchema = z.enum(PROVIDER_STATUSES);
-export const roleSchema = z.enum(["admin", "viewer"]);
+export const roleSchema = z.enum(ROLES);
 
 const coordinatesSchema = z.object({ lat: z.number().min(-90).max(90), lng: z.number().min(-180).max(180) });
 /** Goes up by one on every change of an entity. It decides which of two copies is newer. */
@@ -37,13 +39,15 @@ export const providerSchema = z.object({
 });
 
 export const listQuerySchema = z.object({
-  search: z.string().trim().max(100).default(""),
+  search: z.string().trim().max(MAX_SEARCH_LENGTH).default(""),
   status: requestStatusSchema.optional(),
   sort: z.enum(SORT_FIELDS).default("createdAt"),
-  order: z.enum(["asc", "desc"]).default("desc"),
-  page: z.coerce.number().int().min(1).max(100_000).default(1),
-  pageSize: z.coerce.number().int().min(1).max(100).default(PAGE_SIZES[0]),
+  order: z.enum(SORT_ORDERS).default("desc"),
+  page: z.coerce.number().int().min(1).max(MAX_PAGE).default(1),
+  pageSize: z.coerce.number().int().min(1).max(MAX_PAGE_SIZE).default(PAGE_SIZES[0]),
 });
+
+export const DEFAULT_LIST_QUERY = listQuerySchema.parse({});
 
 export const requestPageSchema = z.object({
   items: z.array(serviceRequestSchema),
@@ -58,7 +62,7 @@ export const requestPageSchema = z.object({
 /** `serverTime` lets the client judge how old a location is even when its own clock is wrong. */
 export const providerListSchema = z.object({ items: z.array(providerSchema), serverTime: z.iso.datetime() });
 
-export const credentialsSchema = z.object({ email: z.email().max(200), password: z.string().min(1).max(200) });
+export const credentialsSchema = z.object({ email: z.email().max(MAX_CREDENTIAL_LENGTH), password: z.string().min(1).max(MAX_CREDENTIAL_LENGTH) });
 
 export const sessionSchema = z.object({
   user: z.object({ email: z.string(), name: z.string(), role: roleSchema }),
@@ -71,17 +75,6 @@ export const liveEventSchema = z.discriminatedUnion("type", [
   z.object({ ...eventBase, type: z.literal("provider.updated"), entity: providerSchema }),
 ]);
 
-export const ERROR_STATUS = {
-  invalid_request: 400,
-  unauthenticated: 401,
-  invalid_credentials: 401,
-  forbidden: 403,
-  csrf_rejected: 403,
-  not_found: 404,
-  wrong_status: 409,
-  too_many_attempts: 429,
-  internal: 500,
-} as const;
 export type ErrorCode = keyof typeof ERROR_STATUS;
 export const errorSchema = z.object({ error: z.object({ code: z.string(), message: z.string() }) });
 

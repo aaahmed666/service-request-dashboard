@@ -11,6 +11,11 @@ export function showRequest(client: QueryClient, request: ServiceRequest): void 
   client.setQueriesData<RequestPage>({ queryKey: keys.requests }, (old) => old && { ...old, items: replace(old.items, request) });
 }
 
+export function findInLists(client: QueryClient, id: string): ServiceRequest | undefined {
+  const pages = client.getQueriesData<RequestPage>({ queryKey: keys.requests });
+  return pages.flatMap(([, page]) => page?.items ?? []).find((request) => request.id === id);
+}
+
 function showProvider(client: QueryClient, provider: Provider): void {
   client.setQueryData<ProviderList>(keys.providers, (old) => old && { ...old, items: replace(old.items, provider) });
 }

@@ -1,30 +1,44 @@
 import { createColumnHelper, rowSortingFeature, tableFeatures, useTable, type SortingState } from "@tanstack/react-table";
-import Link from "next/link";
-import { formatDateTime, REQUEST_STATUS } from "@/lib/format";
-import { SORT_FIELDS, type ListQuery, type ServiceRequest } from "@/shared/contracts";
-import { StatusLabel } from "./ui";
+import { COLUMN_SHOWN_FROM, NOT_ASSIGNED, REQUEST_STATUS, SORT_LABEL } from "@/lib/constants";
+import { formatDateTime } from "@/lib/format";
+import { ROUTES, SORT_FIELDS } from "@/shared/constants";
+import type { ListQuery, ServiceRequest, SortField } from "@/shared/contracts";
+import { StatusBadge } from "./ui/status";
+import { Cell, HeadRow, Row, RowLink, SortHeader, Table } from "./ui/table";
 
 const features = tableFeatures({ rowSortingFeature });
 const column = createColumnHelper<typeof features, ServiceRequest>();
 
 const columns = column.columns([
   column.accessor("id", {
-    header: "Request",
+    header: SORT_LABEL.id,
+    cell: ({ row }) => <RowLink href={`${ROUTES.requests}/${row.original.id}`}>{row.original.id}</RowLink>,
+  }),
+  column.accessor("customer", {
+    header: SORT_LABEL.customer,
     cell: ({ row }) => (
-      <Link href={`/requests/${row.original.id}`} className="font-medium text-accent underline-offset-2 hover:underline">
-        {row.original.id}
-      </Link>
+      <>
+        {row.original.customer}
+        <span className="block text-muted md:hidden">{row.original.provider?.name ?? NOT_ASSIGNED}</span>
+      </>
     ),
   }),
-  column.accessor("customer", { header: "Customer" }),
-  column.accessor((request) => request.provider?.name ?? "Not assigned", { id: "provider", header: "Provider" }),
-  column.accessor("status", { header: "Status", cell: ({ getValue }) => <StatusLabel {...REQUEST_STATUS[getValue()]} /> }),
-  column.accessor("createdAt", { header: "Created", cell: ({ getValue }) => formatDateTime(getValue()) }),
-  column.accessor("updatedAt", { header: "Last update", cell: ({ getValue }) => formatDateTime(getValue()) }),
+  column.accessor((request) => request.provider?.name, {
+    id: "provider",
+    header: SORT_LABEL.provider,
+    cell: ({ getValue }) => getValue() ?? <span className="text-muted">{NOT_ASSIGNED}</span>,
+  }),
+  column.accessor("status", { header: SORT_LABEL.status, cell: ({ row }) => (
+    <>
+      <StatusBadge {...REQUEST_STATUS[row.original.status]} />
+      <span className="mt-1 block whitespace-nowrap text-muted md:hidden">{formatDateTime(row.original.createdAt)}</span>
+    </>
+  ) }),
+  column.accessor("createdAt", { header: SORT_LABEL.createdAt, cell: ({ getValue }) => formatDateTime(getValue()) }),
+  column.accessor("updatedAt", { header: SORT_LABEL.updatedAt, cell: ({ getValue }) => formatDateTime(getValue()) }),
 ]);
 
-const ARIA_SORT = { asc: "ascending", desc: "descending" } as const;
-const ARROW = { asc: "↑", desc: "↓" };
+const shownFrom = (columnId: string) => COLUMN_SHOWN_FROM[columnId as SortField] ?? "";
 
 interface Props extends Pick<ListQuery, "sort" | "order"> {
   items: ServiceRequest[];
@@ -50,34 +64,25 @@ export function RequestTable({ items, sort, order, onSort }: Props) {
   });
 
   return (
-    <div className="overflow-x-auto border-t border-line" tabIndex={0} role="region" aria-label="Request list">
-      <table className="w-full min-w-[52rem] text-left text-sm">
-        <thead className="bg-surface">
-          {table.getHeaderGroups().map((group) => (
-            <tr key={group.id}>
-              {group.headers.map((header) => {
-                const sorted = header.column.getIsSorted();
-                return (
-                  <th key={header.id} scope="col" aria-sort={sorted ? ARIA_SORT[sorted] : undefined} className="px-4 py-1 font-medium">
-                    <button type="button" className="min-h-8 whitespace-nowrap" onClick={header.column.getToggleSortingHandler()}>
-                      <table.FlexRender header={header} /> <span aria-hidden>{sorted && ARROW[sorted]}</span>
-                    </button>
-                  </th>
-                );
-              })}
-            </tr>
+    <Table
+      label="Request list"
+      head={table.getHeaderGroups().map((group) => (
+        <HeadRow key={group.id}>
+          {group.headers.map((header) => (
+            <SortHeader key={header.id} sorted={header.column.getIsSorted()} onSort={header.column.getToggleSortingHandler()} className={shownFrom(header.column.id)}>
+              <table.FlexRender header={header} />
+            </SortHeader>
           ))}
-        </thead>
-        <tbody className="divide-y divide-line border-t border-line">
-          {table.getRowModel().rows.map((row) => (
-            <tr key={row.id} className="hover:bg-surface">
-              {row.getAllCells().map((cell) => (
-                <td key={cell.id} className="px-4 py-3 whitespace-nowrap tabular-nums"><table.FlexRender cell={cell} /></td>
-              ))}
-            </tr>
+        </HeadRow>
+      ))}
+    >
+      {table.getRowModel().rows.map((row) => (
+        <Row key={row.id}>
+          {row.getAllCells().map((cell) => (
+            <Cell key={cell.id} className={shownFrom(cell.column.id)}><table.FlexRender cell={cell} /></Cell>
           ))}
-        </tbody>
-      </table>
-    </div>
+        </Row>
+      ))}
+    </Table>
   );
 }

@@ -2,7 +2,7 @@ import { NextResponse } from "next/server";
 import { publicRoute, readJson } from "@/server/http/route";
 import { setSessionCookie } from "@/server/http/session-cookie";
 import { credentialsSchema, type SessionInfo } from "@/shared/contracts";
-import { SESSION_COOKIE } from "@/shared/session-cookie-name";
+import { SESSION_COOKIE } from "@/shared/constants";
 
 export const POST = publicRoute(async ({ request, container }) => {
   const credentials = await readJson(request, credentialsSchema);

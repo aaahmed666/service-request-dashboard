@@ -1,3 +1,5 @@
+import { LOGIN_WINDOW_MS } from "../constants";
+
 interface Window {
   count: number;
   resetAt: number;
@@ -7,7 +9,7 @@ interface Window {
 export class LoginLimiter {
   private readonly windows = new Map<string, Window>();
 
-  constructor(private readonly now: () => number, private readonly windowMs = 15 * 60_000) {}
+  constructor(private readonly now: () => number, private readonly windowMs = LOGIN_WINDOW_MS) {}
 
   /** Counts first and answers second, so parallel attempts cannot slip past the slow password check. */
   take(key: string, max: number): boolean {

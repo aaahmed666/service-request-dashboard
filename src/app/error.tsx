@@ -1,11 +1,13 @@
 "use client";
 
-import { ErrorState } from "@/components/states";
+import type { ErrorInfo } from "next/error";
+import { CrashNotice } from "@/components/crash";
+import { MessagePage } from "@/components/ui/layout";
 
-export default function ErrorPage({ reset }: { reset: () => void }) {
+export default function ErrorPage({ error, retry }: ErrorInfo) {
   return (
-    <main className="mx-auto max-w-lg p-8">
-      <ErrorState title="This page stopped working" message="Try again. If it keeps happening, reload the page." onRetry={reset} />
-    </main>
+    <MessagePage>
+      <CrashNotice title="This page stopped working" error={error} onRetry={retry} />
+    </MessagePage>
   );
 }

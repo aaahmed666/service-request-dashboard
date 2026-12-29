@@ -3,10 +3,9 @@ import { useEffect, useState } from "react";
 import { useLedger, useSessionEnded } from "@/components/app-providers";
 import { api } from "@/lib/api";
 import { applyEvent } from "@/lib/cache";
+import { EVENTS_URL, LIST_RELOAD_DELAY_MS } from "@/lib/constants";
 import { LiveConnection, type ConnectionStatus } from "@/lib/live-connection";
 import { keys } from "@/lib/query-keys";
-
-const LIST_RELOAD_DELAY_MS = 300;
 
 /** Connects the event stream to the query cache for as long as the signed-in pages are open. */
 export function useLive(): ConnectionStatus {
@@ -23,7 +22,7 @@ export function useLive(): ConnectionStatus {
       reload = setTimeout(() => void client.invalidateQueries({ queryKey: keys.requests }), LIST_RELOAD_DELAY_MS);
     };
     const connection = new LiveConnection({
-      open: () => new EventSource("/api/events"),
+      open: () => new EventSource(EVENTS_URL),
       onEvent: (event) => {
         if (applyEvent(client, ledger, event)) reloadLists();
       },

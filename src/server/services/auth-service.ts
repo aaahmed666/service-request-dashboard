@@ -1,6 +1,10 @@
 import { createHash, randomBytes, scrypt, timingSafeEqual, type ScryptOptions } from "node:crypto";
 import { promisify } from "node:util";
+import { MINUTE_MS } from "@/shared/constants";
 import type { Credentials, User } from "@/shared/contracts";
+import {
+  HASH_BYTES, LOGIN_WINDOW_MS, MAX_LOGINS_PER_ACCOUNT, MAX_LOGINS_TOTAL, SALT_BYTES, SCRYPT_OPTIONS, TOKEN_BYTES,
+} from "../constants";
 import { DomainError } from "../errors";
 import type { Session, SessionRepository } from "../repositories/session-repository";
 import type { UserRepository } from "../repositories/user-repository";
@@ -11,10 +15,8 @@ const derive = promisify(scrypt) as (
   password: string, salt: Uint8Array, length: number, options: ScryptOptions,
 ) => Promise<Buffer>;
 
-const MAX_PER_ACCOUNT = 10;
-const MAX_TOTAL = 200;
 const hashToken = (value: string) => createHash("sha256").update(value).digest("hex");
-const newToken = () => randomBytes(32).toString("base64url");
+const newToken = () => randomBytes(TOKEN_BYTES).toString("base64url");
 
 interface Options {
   users: UserRepository;
@@ -27,23 +29,23 @@ interface Options {
 
 export class AuthService {
   private readonly limiter: LoginLimiter;
-  private readonly decoy = { salt: randomBytes(16), passwordHash: randomBytes(64) };
+  private readonly decoy = { salt: randomBytes(SALT_BYTES), passwordHash: randomBytes(HASH_BYTES) };
 
   constructor(private readonly options: Options) {
     this.limiter = new LoginLimiter(options.now);
   }
 
   async addUser({ password, ...user }: User & { password: string }): Promise<void> {
-    const salt = randomBytes(16);
+    const salt = randomBytes(SALT_BYTES);
     this.options.users.save({ ...user, salt, passwordHash: await this.hash(password, salt) });
   }
 
   async login(credentials: Credentials, previousToken?: string): Promise<{ token: string; session: Session }> {
     const { users, sessions, log, now, ttlMs } = this.options;
     const email = credentials.email.toLowerCase();
-    if (!this.limiter.take("total", MAX_TOTAL) || !this.limiter.take(`account|${email}`, MAX_PER_ACCOUNT)) {
+    if (!this.limiter.take("total", MAX_LOGINS_TOTAL) || !this.limiter.take(`account|${email}`, MAX_LOGINS_PER_ACCOUNT)) {
       log("login_blocked", { email });
-      throw new DomainError("too_many_attempts", "Too many sign-in attempts. Try again in 15 minutes.");
+      throw new DomainError("too_many_attempts", `Too many sign-in attempts. Try again in ${LOGIN_WINDOW_MS / MINUTE_MS} minutes.`);
     }
 
     const user = users.findByEmail(email);
@@ -81,6 +83,6 @@ export class AuthService {
   }
 
   private hash(password: string, salt: Uint8Array): Promise<Buffer> {
-    return derive(password, salt, 64, { N: this.options.scryptN, r: 8, p: 1, maxmem: 256 * 1024 * 1024 });
+    return derive(password, salt, HASH_BYTES, { N: this.options.scryptN, ...SCRYPT_OPTIONS });
   }
 }

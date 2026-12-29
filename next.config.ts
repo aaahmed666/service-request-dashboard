@@ -1,6 +1,6 @@
 import type { NextConfig } from "next";
+import { MAP_TILES_ORIGIN } from "./src/shared/constants";
 
-const tiles = "https://tiles.openfreemap.org";
 const dev = process.env.NODE_ENV === "development";
 
 const csp = [
@@ -8,10 +8,10 @@ const csp = [
   // Next.js injects inline bootstrap scripts; removing 'unsafe-inline' needs a nonce per request.
   `script-src 'self' 'unsafe-inline'${dev ? " 'unsafe-eval'" : ""}`,
   "style-src 'self' 'unsafe-inline'",
-  `img-src 'self' data: blob: ${tiles}`,
+  `img-src 'self' data: blob: ${MAP_TILES_ORIGIN}`,
   "font-src 'self'",
   "worker-src 'self' blob:",
-  `connect-src 'self' ${tiles}${dev ? " ws:" : ""}`,
+  `connect-src 'self' ${MAP_TILES_ORIGIN}${dev ? " ws:" : ""}`,
   "frame-ancestors 'none'",
   "base-uri 'self'",
   "form-action 'self'",
@@ -29,6 +29,8 @@ const config: NextConfig = {
         { key: "Referrer-Policy", value: "same-origin" },
       ],
     },
+    // A cached service worker would keep an old version alive.
+    { source: "/sw.js", headers: [{ key: "Cache-Control", value: "no-cache" }] },
   ],
 };
 

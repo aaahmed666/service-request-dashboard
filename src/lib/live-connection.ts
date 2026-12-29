@@ -1,4 +1,6 @@
+import { SECOND_MS, STREAM_EVENT } from "@/shared/constants";
 import { liveEventSchema, type LiveEvent } from "@/shared/contracts";
+import { MAX_RECONNECT_DELAY_MS, STREAM_SILENCE_MS } from "./constants";
 
 /** `live` means the stream is open and the data was reloaded after it opened. */
 export type ConnectionStatus = "connecting" | "live" | "reconnecting";
@@ -12,9 +14,14 @@ interface Options {
   onSessionEnded: () => void;
 }
 
-const MAX_DELAY_MS = 10_000;
-/** The server sends a heartbeat every 10 seconds. Two missed ones mean the stream is dead. */
-const SILENCE_MS = 25_000;
+/** Null for a message that is not a valid event. The next reload of the data covers whatever it said. */
+function readEvent(text: string): LiveEvent | null {
+  try {
+    return liveEventSchema.parse(JSON.parse(text));
+  } catch {
+    return null;
+  }
+}
 
 /**
  * Owns the event stream. Events sent while the client was away are lost, so after every connect
@@ -42,10 +49,10 @@ export class LiveConnection {
     const source = this.options.open();
     this.source = source;
     this.heard();
-    source.addEventListener("ready", () => void this.sync(source));
-    source.addEventListener("heartbeat", () => this.heard());
-    source.addEventListener("change", (message) => this.receive(message));
-    source.addEventListener("session-ended", () => {
+    source.addEventListener(STREAM_EVENT.ready, () => void this.sync(source));
+    source.addEventListener(STREAM_EVENT.heartbeat, () => this.heard());
+    source.addEventListener(STREAM_EVENT.change, (message) => this.receive(message));
+    source.addEventListener(STREAM_EVENT.sessionEnded, () => {
       this.close();
       this.options.onSessionEnded();
     });
@@ -54,8 +61,8 @@ export class LiveConnection {
 
   private receive(message: MessageEvent<string>): void {
     this.heard();
-    const event = liveEventSchema.safeParse(JSON.parse(message.data));
-    if (event.success) this.options.onEvent(event.data);
+    const event = readEvent(message.data);
+    if (event) this.options.onEvent(event);
   }
 
   private async sync(source: EventSource): Promise<void> {
@@ -74,7 +81,7 @@ export class LiveConnection {
     if (this.closed || this.source !== source) return;
     this.drop();
     this.options.onStatus("reconnecting");
-    const delay = Math.min(MAX_DELAY_MS, 1000 * 2 ** this.failures);
+    const delay = Math.min(MAX_RECONNECT_DELAY_MS, SECOND_MS * 2 ** this.failures);
     this.failures += 1;
     this.retryTimer = setTimeout(() => this.connect(), delay);
   }
@@ -87,6 +94,6 @@ export class LiveConnection {
 
   private heard(): void {
     clearTimeout(this.silenceTimer);
-    this.silenceTimer = setTimeout(() => this.reconnect(this.source), SILENCE_MS);
+    this.silenceTimer = setTimeout(() => this.reconnect(this.source), STREAM_SILENCE_MS);
   }
 }

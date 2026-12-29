@@ -1,13 +1,13 @@
-import {
-  REQUEST_STATUSES,
-  type Coordinates, type ListQuery, type Provider, type RequestPage, type RequestStatus, type ServiceRequest,
-  type SortField, type User,
+import { REQUEST_STATUSES } from "@/shared/constants";
+import type {
+  Coordinates, ListQuery, Provider, RequestPage, RequestStatus, ServiceRequest, SortField, User,
 } from "@/shared/contracts";
 import { DomainError } from "../errors";
 import type { EntityRepository } from "../repositories/entity-repository";
 import type { SecurityLog } from "../security-log";
 import type { EventBus } from "./event-bus";
 import type { ProviderService } from "./provider-service";
+import { revise } from "./revise";
 
 type Filter = Pick<ListQuery, "search" | "status" | "sort" | "order">;
 
@@ -85,7 +85,7 @@ export class RequestService {
   private change(id: string, from: RequestStatus, patch: Partial<ServiceRequest>): ServiceRequest {
     const current = this.get(id);
     if (current.status !== from) throw new DomainError("wrong_status", `This request is already ${current.status}.`);
-    const next = { ...current, ...patch, updatedAt: new Date(this.now()).toISOString(), version: current.version + 1 };
+    const next = revise(current, patch, this.now());
     this.requests.save(next);
     this.bus.requestUpdated(next);
     return next;

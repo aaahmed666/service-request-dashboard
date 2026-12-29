@@ -1,6 +1,6 @@
 import { eventStream } from "@/server/http/event-stream";
 import { protectedRoute } from "@/server/http/route";
-import { SESSION_COOKIE } from "@/shared/session-cookie-name";
+import { SESSION_COOKIE } from "@/shared/constants";
 
 export const GET = protectedRoute(({ request, container }) => {
   const token = request.cookies.get(SESSION_COOKIE)?.value;
