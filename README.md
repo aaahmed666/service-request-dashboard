@@ -40,9 +40,9 @@ npm run check                     # lint, types, tests, build and browser tests
 | Filtering, pagination, error recovery | `test/request-service.test.ts`, `test/requests-panel.test.tsx`, `e2e/dashboard.spec.ts` |
 | Admin cancellation, and refusal of unauthorized or invalid ones | `test/request-service.test.ts`, `test/api.test.ts`, `e2e/dashboard.spec.ts` |
 | Duplicate and outdated events | `test/live-updates.test.ts` |
-| Sign in, view a request, cancel it | `e2e/dashboard.spec.ts` |
+| Sign in, view a request, cancel it | `test/screens.test.tsx`, `e2e/dashboard.spec.ts` |
 
-The browser tests also cover a change missed while disconnected, session expiry, sign-out, a map that cannot load, an axe accessibility scan, and page width at 360 and 1280 px.
+The browser tests also cover a change missed while disconnected, session expiry, sign-out, a map that cannot load, a lost connection, broken API answers, strange addresses, an axe accessibility scan, and page width at 360, 768 and 1280 px.
 
 ## Architecture
 
@@ -57,6 +57,7 @@ Server    route handler → service → repository → in-memory data
 - Route handlers read the request, check the session and call one service. `src/server/http/route.ts` wraps them all, so no route can forget the session or CSRF check.
 - Services hold the rules, for example "only a pending request can be cancelled". The simulator calls the same services, so the API and the events cannot disagree.
 - Server data lives in TanStack Query only. Filters, sorting and page live in the URL, so a view can be reloaded or shared.
+- The basic interface pieces are in `src/components/ui`. Fixed values are in `src/shared/constants.ts`, `src/lib/constants.ts` and `src/server/constants.ts`.
 - TanStack Table holds the columns and sorting state. Filtering, sorting and paging happen in the API.
 
 `AGENTS.md` lists the rules the code follows.
@@ -89,6 +90,41 @@ Every request and provider has a `version` that goes up by one on each change. E
 4. **Stale locations.** Moving providers report every 2 seconds. After 15 seconds without a report a location is marked stale, measured with the server's clock. Lotus Delivery loses signal for part of every minute, and Pyramid Freight is offline, so the state is easy to see.
 5. **Cancelling.** The new status appears only after the API accepts it. If someone else changed the request first, the API answers 409, and the page explains it and reloads the request.
 
+## When something breaks
+
+The smallest part that broke says so and offers a way on. The rest of the page keeps working.
+
+| What breaks | What the person sees |
+|---|---|
+| The API fails, or answers in a shape the contract does not allow | A message in that section with "Try again". Older data stays on screen |
+| A message on the live stream is not valid | Nothing. It is ignored |
+| Drawing the counts, the list, the map or the progress fails | A notice in that part only (`src/components/crash.tsx`) |
+| A page fails | A notice inside the frame, so the header and the way home stay |
+| The root layout fails | A full page notice (`src/app/global-error.tsx`) |
+| A tab is older than the running release | One reload by itself, then a "Reload" button |
+
+`e2e/resilience.spec.ts` and `test/crash.test.tsx` break most of these on purpose. The root layout notice has no test that triggers it.
+
+## Install it as an app
+
+The dashboard is a PWA. In Chrome or Edge use the install button in the address bar. On an iPhone use Share, then Add to Home Screen. Outside `localhost` this needs HTTPS.
+
+The service worker (`public/sw.js`) runs in the production build only. It stores one page, which says that the connection is lost. It never stores requests or locations: they change every few seconds and need a session, so a saved copy would be out of date and could be read by the next person on a shared device.
+
+## Speed
+
+Measured on the production build on my machine, in Chromium set up as a slow phone (4x slower processor, 1.6 Mbit/s, 150 ms delay):
+
+| Page | Largest Contentful Paint | Layout shift | JavaScript, compressed |
+|---|---|---|---|
+| Sign-in | 0.8 s | 0 | 205 KB |
+| Dashboard | 2.0 s | 0.04 | 492 KB, of which the map is 258 KB |
+| Request details | 2.3 s | 0.05 | 525 KB, of which the map is 258 KB |
+
+The map loads after the page, so counts and lists do not wait for it. The account and the list load at the same time. A request opened from the list appears at once from data the browser already has, and the API then confirms it.
+
+On a slow phone, starting the map still keeps the processor busy for a moment.
+
 ## Security
 
 What this mock does:
@@ -102,12 +138,12 @@ What this mock does:
 
 What production needs on top:
 
-- **Session cookies:** serve over HTTPS only, use the `__Host-` prefix, and keep sessions in a shared store such as Redis, with an idle limit and a way to revoke them. Better still, let a company identity provider with a second factor handle sign-in.
-- **CSRF:** the same token and origin checks. Behind a proxy, compare the origin with a configured address, not the `Host` header.
-- **Authorization:** the backend that owns the data must enforce it, including which organization or region a user may see. This mock has roles only.
-- **Rate limits:** per IP address as well as per account, in a shared store. Limiting only by account lets an attacker lock someone out.
-- **Content Security Policy:** a nonce per request, so that `'unsafe-inline'` can be removed from `script-src`.
-- **Accounts and logs:** no seeded accounts, and logs sent to a system that alerts on the events marked `alert`.
+- Serve session cookies over HTTPS only, with the `__Host-` prefix. Keep sessions in a shared store such as Redis, with an idle limit and a way to revoke them. Better still, let a company identity provider with a second factor handle sign-in.
+- Keep the same CSRF token and origin checks. Behind a proxy, compare the origin with a configured address, not the `Host` header.
+- The backend that owns the data must enforce authorization, including which organization or region a user may see. This mock has roles only.
+- Limit sign-in attempts per IP address as well as per account, in a shared store. Limiting only by account lets an attacker lock someone out.
+- Give the Content Security Policy a nonce per request, so that `'unsafe-inline'` can be removed from `script-src`.
+- Remove the seeded accounts, and send the logs to a system that alerts on the events marked `alert`.
 
 ## Assumptions and limits
 

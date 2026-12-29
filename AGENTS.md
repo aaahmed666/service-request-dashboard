@@ -19,6 +19,7 @@ Client: component → hook → one API client. Components never call `fetch`.
 - Shapes are defined once, as Zod schemas in `src/shared/contracts.ts`. Server and client both use them.
 - Server data lives in TanStack Query only. Filters, sorting and page live in the URL.
 - An event or a response with an older version never replaces a newer one.
+- Fixed values live in `src/shared/constants.ts` (both sides), `src/lib/constants.ts` (browser) or `src/server/constants.ts` (server), even when used once.
 - After every reconnect the client reloads from the API.
 - A cancellation appears only after the server accepts it.
 
@@ -31,6 +32,8 @@ Client: component → hook → one API client. Components never call `fetch`.
 
 ## Interface
 
+- Buttons, links, fields, titles and other basic pieces come from `src/components/ui`, even when used once. Import the file itself, not an index.
+- A crash stays inside the part that broke: wrap it in `Contained`. Never show what was thrown.
 - Every view has loading, empty, error and retry states.
 - Works from 360 px wide and with the keyboard only.
 - Status is always written in words, never shown by colour alone.
