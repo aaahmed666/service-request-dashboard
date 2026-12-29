@@ -115,6 +115,7 @@ What production needs on top:
 - Map tiles come from OpenFreeMap, which is free and needs no key, but does need internet. Without it the page says so, and every position is still listed as text.
 - Provider movement ignores roads. The simulator stops creating requests at 300.
 - A browser allows about 6 open streams per site over HTTP/1.1, so a seventh tab would wait. HTTP/2 removes this.
+- The CI workflow is included but has not run yet, because GitHub Actions is currently disabled on my account. The same steps pass locally with `npm run check`.
 - Not built: account registration, and cancelling directly from the list.
 
 ## Libraries beyond the required ones
